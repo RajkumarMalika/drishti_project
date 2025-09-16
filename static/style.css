@@ -1,0 +1,69 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+body, html{
+    height: 100%;
+    overflow: hidden;
+}
+body {
+    font-family: "Bitcount Prop Single", system-ui;
+    background: #0b0f16;
+    color: #fff;
+    line-height: 1.6;
+}
+
+header {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    padding: 20px 50px;
+    position: sticky;
+    top: 0;
+}
+
+.navlink {
+    list-style: none;
+    text-decoration: none;
+    display: flex;
+    gap: 20px;
+    font-weight: 700;
+    text-transform: uppercase;
+    box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.1);
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+.navlink li a {
+    color: #fff;
+    font-weight: 500;
+    transition: 0.3s;
+}
+.navlink li:hover a {
+    background: linear-gradient(  rgb(214, 45, 45), rgb(143, 224, 85));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    transform: scale(1.2);
+}
+.hero h1 {
+    background: linear-gradient(  rgb(214, 45, 45), rgb(143, 224, 85));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 2.5rem;
+    margin: 55px;
+    padding: 15px;
+    text-align: center;
+}
+.background {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    /* z-index: -1; */
+    transform: scale(1.2);
+}

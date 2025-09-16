@@ -1,0 +1,248 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sarv-Drishti Dashboard</title>
+  <link rel="stylesheet" href="{% static 'home.css' %}">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron&family=Black+Ops+One&display=swap" rel="stylesheet">
+  
+  <!-- Leaflet CSS for the map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  
+  <style>
+    #map-container.fullscreen-map {
+        position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+        z-index: 9999; border-radius: 0; padding: 0;
+    }
+    #close-fullscreen {
+        position: absolute; top: 20px; right: 20px; z-index: 10000;
+        background: rgba(0, 0, 0, 0.7); color: white; border: 2px solid white;
+        border-radius: 50%; width: 40px; height: 40px; font-size: 24px;
+        font-weight: bold; line-height: 36px; text-align: center;
+        cursor: pointer; display: none;
+    }
+    #map-container.fullscreen-map #close-fullscreen { display: block; }
+    .alert-item.fade-out { opacity: 0; transition: opacity 0.5s ease-out; }
+  </style>
+</head>
+<body>
+  <!-- Navbar -->
+  <header class="navbar">
+    <h1>⚡ Project Sarv-Drishti</h1>
+    <nav>
+      <ul class="navlink">
+        <li><a href="{% url 'home' %}">Home</a></li>
+        <li><a href="#">About</a></li>
+        <li><a href="#">Contact</a></li>
+      </ul>
+    </nav>
+    <span class="role">Commander</span>
+    <div id="clock"></div>
+  </header>
+
+  <!-- Main Dashboard -->
+  <main class="dashboard">
+    <!-- Left Card: NOW FOR ALERTS -->
+    <section class="card stats" id="alert-card">
+      <div class="alert-header">
+        <h2>Live Alerts</h2>
+        <div id="speaker-icon">🔊</div>
+      </div>
+      <div id="alert-panel">
+          <!-- Alerts will be dynamically inserted here -->
+      </div>
+       <button id="audio-enable-button">Click to Enable Audio</button>
+    </section>
+
+    <!-- Center Chart -->
+    <section class="card chart">
+      <h2 id="typing"></h2>
+      <canvas id="predictionChart"></canvas>
+    </section>
+
+    <!-- Right Map (Alerts removed) -->
+    <section class="card model" id="map-container">
+      <div id="map"></div>
+      <div id="close-fullscreen">&times;</div>
+    </section>
+  </main>
+
+  <!-- Bottom -->
+  <footer class="footer">
+    <section class="card threats">
+      <h2>Detected Threats</h2>
+      <ul id="threat-list-footer">
+        <li>Awaiting intelligence...</li>
+      </ul>
+    </section>
+    <section class="card recommendations">
+      <h2>AI Recommendations</h2>
+      <p>System Online. Monitoring for threats.</p>
+    </section>
+  </footer>
+
+  <!-- External JS -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="{% static 'home.js' %}"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Map and Alert Logic -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // --- 1. MAP INITIALIZATION ---
+        const map = L.map('map', { zoomControl: false }).setView([19.3149, 84.7941], 15);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap'
+        }).addTo(map);
+        L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+        // --- 2. ICON DEFINITIONS ---
+        const leadIcon = L.divIcon({ html: `<div style="font-size: 24px; color: #3b82f6; text-shadow: 0 0 3px #fff;">✪</div>`, className: 'custom-div-icon', iconSize: [30, 30], iconAnchor: [15, 15] });
+        const tankIcon = L.divIcon({ html: `<div title="Tank"><svg viewBox="0 0 24 24" width="28" height="28" fill="#ef4444"><path d="M21 9.49V9c0-1.1-.9-2-2-2h-6V5h3V3H8v2h3v2H5c-1.1 0-2 .9-2 2v.49c0 1.1.9 2 2 2v2c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2v-2c1.1 0 2-.9 2-2zm-2 2H5v-2h14v2z"/></svg></div>`, className: 'custom-div-icon threat-icon', iconSize: [30, 30], iconAnchor: [15, 15] });
+        const unknownThreatIcon = L.divIcon({ html: `<div title="Unknown Threat" style="font-size: 24px; color: #ef4444;">❓</div>`, className: 'custom-div-icon', iconSize: [30, 30], iconAnchor: [15, 15] });
+
+        function getUnitIcon(unitType) { return leadIcon; }
+        function getThreatIcon(threatType) {
+            switch (threatType.toUpperCase()) {
+                case 'TANK': return tankIcon;
+                default: return unknownThreatIcon;
+            }
+        }
+
+        // --- 3. DATA FETCHING AND MAP UPDATES ---
+        const friendlyLayer = L.layerGroup().addTo(map);
+        const threatLayer = L.layerGroup().addTo(map);
+        const threatListFooter = document.getElementById('threat-list-footer');
+
+        async function updateMap() {
+            try {
+                const response = await fetch('/api/v1/situation/');
+                const data = await response.json();
+                
+                friendlyLayer.clearLayers();
+                data.units.forEach(unit => {
+                    L.marker([unit.latitude, unit.longitude], { icon: getUnitIcon(unit.unit_type) })
+                     .bindTooltip(unit.unit_id, { permanent: true, direction: 'right', className: 'unit-label' })
+                     .addTo(friendlyLayer);
+                });
+
+                threatLayer.clearLayers();
+                threatListFooter.innerHTML = '';
+                if (data.threats.length === 0) {
+                    threatListFooter.innerHTML = '<li>No active threats detected.</li>';
+                }
+                data.threats.forEach(threat => {
+                    L.marker([threat.latitude, threat.longitude], { icon: getThreatIcon(threat.threat_type) })
+                     .bindTooltip(`${threat.threat_type}`, { permanent: false, direction: 'top' })
+                     .addTo(threatLayer);
+                    
+                    const listItem = document.createElement('li');
+                    listItem.className = threat.confidence === 'HIGH' ? 'high' : 'medium';
+                    listItem.textContent = `🚨 ${threat.threat_type} - ${threat.confidence} Confidence`;
+                    threatListFooter.appendChild(listItem);
+                });
+            } catch (error) { console.error("Error updating map:", error); }
+        }
+
+        // --- 4. ALERT POLLING AND DISPLAY LOGIC ---
+        const alertPanel = document.getElementById('alert-panel');
+        const speakerIcon = document.getElementById('speaker-icon');
+        let alertQueue = [];
+        let isSpeaking = false;
+        let audioEnabled = false;
+        let alertTextTimeout = null;
+
+        async function updateAlerts() {
+            if (!audioEnabled) return;
+            try {
+                const response = await fetch('/api/v1/alerts/');
+                const alerts = await response.json();
+                
+                if (alerts.length > 0) {
+                    if (alertTextTimeout) clearTimeout(alertTextTimeout);
+                    const latestAlert = alerts[alerts.length - 1];
+                    alertPanel.innerHTML = '';
+                    const alertEl = document.createElement('div');
+                    alertEl.className = 'alert-item';
+                    alertEl.innerHTML = latestAlert.text.replace(/ALERT: (\w+),/, '<strong>$1</strong>,');
+                    alertPanel.prepend(alertEl);
+                    alertTextTimeout = setTimeout(() => {
+                        alertEl.classList.add('fade-out');
+                        setTimeout(() => { if (alertPanel.contains(alertEl)) alertPanel.removeChild(alertEl); }, 500);
+                    }, 10000);
+                }
+                alerts.forEach(alert => { alertQueue.push(alert.text); });
+                processAlertQueue();
+            } catch (error) { console.error("Error fetching alerts:", error); }
+        }
+        
+        // --- 5. REFINED TTS FUNCTION AND QUEUE PROCESSOR ---
+        async function processAlertQueue() {
+            if (isSpeaking || alertQueue.length === 0) return;
+            isSpeaking = true;
+            speakerIcon.style.display = 'block';
+            const textToSpeak = alertQueue.shift();
+            try {
+                await playAlertSound(textToSpeak);
+            } catch (error) {
+                console.error("Error during playback:", error);
+            } finally {
+                speakerIcon.style.display = 'none';
+                isSpeaking = false;
+                setTimeout(processAlertQueue, 750);
+            }
+        }
+
+        function playAlertSound(text) {
+            return new Promise(async (resolve, reject) => {
+                try {
+                    const response = await fetch('/api/v1/tts/', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ text: text })
+                    });
+                    if (!response.ok) throw new Error(`TTS service failed`);
+                    const audioBlob = await response.blob();
+                    const audioUrl = URL.createObjectURL(audioBlob);
+                    const audio = new Audio(audioUrl);
+                    audio.onended = resolve;
+                    audio.onerror = reject;
+                    audio.play().catch(reject);
+                } catch (error) { reject(error); }
+            });
+        }
+
+        // --- 6. INITIALIZATION AND EVENT LISTENERS ---
+        const audioButton = document.getElementById('audio-enable-button');
+        audioButton.addEventListener('click', () => {
+            audioEnabled = true;
+            audioButton.style.display = 'none';
+            updateMap();
+            updateAlerts();
+            setInterval(updateMap, 5000);
+            setInterval(updateAlerts, 3000);
+        });
+
+        // --- 7. FULLSCREEN MAP LOGIC ---
+        const mapContainer = document.getElementById('map-container');
+        const closeFullscreenBtn = document.getElementById('close-fullscreen');
+
+        mapContainer.addEventListener('click', function(event) {
+            if (!this.classList.contains('fullscreen-map') && event.target.id !== 'close-fullscreen') {
+                this.classList.add('fullscreen-map');
+                setTimeout(() => map.invalidateSize(), 150); 
+            }
+        });
+
+        closeFullscreenBtn.addEventListener('click', function(event) {
+            event.stopPropagation();
+            mapContainer.classList.remove('fullscreen-map');
+            setTimeout(() => map.invalidateSize(), 150);
+        });
+    });
+  </script>
+</body>
+</html>
+
