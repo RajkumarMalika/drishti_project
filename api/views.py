@@ -32,6 +32,16 @@ def dashboard_view(request):
 
 # --- API Data Endpoints ---
 
+@api_view(['POST'])
+def clear_alerts(request):
+    """
+    API endpoint to clear all alert history.
+    Call this when restarting video capture.
+    """
+    global last_alert_cache
+    last_alert_cache = {}
+    return Response({'status': 'Alert cache cleared'})
+
 @api_view(['GET'])
 def situation_view(request):
     """
@@ -85,13 +95,24 @@ def tts_view(request):
         
     try:
         # Use English ('en') and an Indian accent ('co.in')
-        tts = gTTS(text=text_to_speak, lang='en', tld='co.in')
-        mp3_fp = BytesIO()
-        tts.write_to_fp(mp3_fp)
-        mp3_fp.seek(0)
-        
-        response = HttpResponse(mp3_fp, content_type='audio/mpeg')
-        return response
-        
+        try:
+            tts = gTTS(text=text_to_speak, lang='en', tld='co.in')
+            mp3_fp = BytesIO()
+            tts.write_to_fp(mp3_fp)
+            mp3_fp.seek(0)
+            
+            response = HttpResponse(mp3_fp, content_type='audio/mpeg')
+            return response
+        except Exception as tts_error:
+            print(f"TTS Error: {str(tts_error)}")  # Log the specific TTS error
+            return Response({
+                'error': 'TTS service unavailable. Please check internet connection.',
+                'details': str(tts_error)
+            }, status=503)  # Service Unavailable
+            
     except Exception as e:
-        return Response({'error': str(e)}, status=500)
+        print(f"Unexpected Error in TTS view: {str(e)}")  # Log any other errors
+        return Response({
+            'error': 'Internal server error in TTS service',
+            'details': str(e)
+        }, status=500)

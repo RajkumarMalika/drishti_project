@@ -32,5 +32,6 @@ urlpatterns = [
     path('api/v1/situation/', views.situation_view, name='situation'),
     path('api/v1/alerts/', views.alert_view, name='alerts'),
     path('api/v1/tts/', views.tts_view, name='tts'),
+    path('api/v1/clear-alerts/', views.clear_alerts, name='clear_alerts'),
 ]
 
